@@ -12,7 +12,7 @@ NixOS as a Bedrock Linux stratum, fetched with `brl fetch`.
 
 ## Install
 
-1. Get this folder onto the machine.
+1. `git clone https://github.com/PKpro4/bedrock-nixos && cd bedrock-nixos`
 2. `sudo ./install.sh --nix-daemon`
    - `--nix-daemon` adds a systemd unit to your init stratum, so ordinary users
      can run `nix` while NixOS is not the running init. Leave it out if you only

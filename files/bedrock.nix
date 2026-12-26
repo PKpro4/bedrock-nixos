@@ -136,6 +136,9 @@ in
   security.sudo.enable = lib.mkForce false;
   security.sudo-rs.enable = lib.mkForce false;
   users.mutableUsers = lib.mkForce true;
+  # Login shells of users from other strata; some login screens hide users whose
+  # shell is not in /etc/shells.
+  environment.shells = map (s: "/bedrock/cross/bin/${s}") [ "sh" "bash" "zsh" "fish" ];
 
   # A stratum that is not init runs builds from a chroot, where parts of the
   # sandbox may be unavailable.
