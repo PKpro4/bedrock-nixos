@@ -154,6 +154,13 @@ in
       if ${isInit}; then echo ${pkgs.kmod}/bin/modprobe > /proc/sys/kernel/modprobe; fi
     '');
 
+    # NixOS only sets this with its own kernel; hardware.firmware needs it.
+    bedrockFirmware = ''
+      if ${isInit} && [ -e /sys/module/firmware_class/parameters/path ]; then
+        echo -n ${config.hardware.firmware}/lib/firmware > /sys/module/firmware_class/parameters/path
+      fi
+    '';
+
     bedrockPreEtc = ''
       for d in $(cat /var/lib/nixos/bedrock-dirs 2>/dev/null); do
         if [ -L "/etc/$d" ]; then rm "/etc/$d"; fi
