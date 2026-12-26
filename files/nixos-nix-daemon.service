@@ -1,0 +1,11 @@
+# For the init stratum: lets ordinary users use nix while NixOS is not init.
+[Unit]
+Description=Nix daemon from the nixos stratum
+
+[Service]
+# /run is empty after booting another init; NixOS programs look here for locales etc.
+ExecStartPre=/bedrock/bin/strat nixos /bin/sh -c 'ln=/nix/var/nix/profiles/system/sw/bin; "$$ln/ln" -sfnT "$$("$$ln/readlink" -f /nix/var/nix/profiles/system)" /run/current-system'
+ExecStart=/bedrock/bin/strat nixos /nix/var/nix/profiles/system/sw/bin/nix-daemon
+
+[Install]
+WantedBy=multi-user.target

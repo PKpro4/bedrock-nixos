@@ -1,0 +1,139 @@
+#!/bedrock/libexec/busybox sh
+#
+# NixOS bootstrap support
+#
+#      This program is free software; you can redistribute it and/or
+#      modify it under the terms of the GNU General Public License
+#      version 2 as published by the Free Software Foundation.
+
+# shellcheck source=src/slash-bedrock/libexec/brl-fetch
+. /bedrock/share/common-code
+trap 'fetch_abort "Unexpected error occurred."' EXIT
+
+nixos_files="${nixos_files:-/bedrock/share/brl-nixos}"
+nixos_host_root="${nixos_host_root:-}"
+nixos_channels="https://channels.nixos.org"
+
+check_supported() {
+	true
+}
+
+speed_test_url() {
+	echo "nix-cache-info"
+}
+
+list_mirrors() {
+	echo "https://releases.nixos.org"
+}
+
+brl_arch_to_distro() {
+	case "${1}" in
+	"aarch64") echo "aarch64" ;;
+	"x86_64") echo "x86_64" ;;
+	*) abort "brl does not know how to translate arch \"${1}\" to ${distro} format" ;;
+	esac
+}
+
+list_architectures() {
+	cat <<EOT
+aarch64
+x86_64
+EOT
+}
+
+nixos_stable_channels() {
+	download -q 'https://nix-channels.s3.amazonaws.com/?delimiter=/&prefix=nixos-' - |
+		tr '<' '\n' | sed -n 's/^Key>nixos-\([0-9][0-9]\.[0-9][0-9]\)$/\1/p' | sort -rV
+}
+
+# The newest release channel which is past its beta.
+default_release() {
+	for release in $(nixos_stable_channels); do
+		title="$(download -q "${nixos_channels}/nixos-${release}" - | grep -o '<title>[^<]*' || true)"
+		case "${title}" in
+		"" | *beta* | *pre*) continue ;;
+		esac
+		echo "${release}"
+		return
+	done
+}
+
+list_releases() {
+	nixos_stable_channels
+	echo "unstable"
+}
+
+nixos_chroot() {
+	chroot "${target_dir}" "${nixos_env}" -i \
+		HOME=/root USER=root TMPDIR=/tmp \
+		NIX_SSL_CERT_FILE="${nixos_cert}" \
+		NIX_PATH="nixpkgs=/nix/var/nix/profiles/per-user/root/channels/nixos:nixos-config=/etc/nixos/configuration.nix" \
+		NIX_CONFIG="${nixos_nix_config}" \
+		"${@}"
+}
+
+fetch() {
+	step "Finding the latest Nix release"
+	version="$(download -q "https://nixos.org/nix/install" - |
+		sed -n 's/.*nix-\([0-9][0-9.]*\)-'"${distro_arch}"'-linux\.tar\.xz.*/\1/p' | head -n1)"
+	[ -n "${version}" ] || abort "Unable to determine the latest Nix release"
+	name="nix-${version}-${distro_arch}-linux"
+	url="${target_mirror}/nix/nix-${version}/${name}.tar.xz"
+
+	step "Downloading Nix"
+	checksum="$(download -q "${url}.sha256" -)"
+	checksum_download "${cache}/${name}.tar.xz" "sha256sum" "${checksum}" "${url}"
+
+	step "Unpacking Nix"
+	unxz -c "${cache}/${name}.tar.xz" | tar -xf - -C "${bootstrap_dir}"
+	mkdir -p "${target_dir}/nix/store"
+	chmod 755 "${target_dir}/nix" "${target_dir}/nix/store"
+	mv "${bootstrap_dir}/${name}/store/"* "${target_dir}/nix/store/"
+
+	step "Preparing the chroot"
+	setup_chroot "${target_dir}"
+	mkdir -p "${target_dir}/root" "${target_dir}/tmp"
+	chmod 1777 "${target_dir}/tmp"
+	nix_bin="$(cd "${target_dir}" && echo nix/store/*-nix-"${version}"/bin)"
+	nix_bin="/${nix_bin}"
+	nixos_cert="$(cd "${target_dir}" && echo nix/store/*-nss-cacert-*/etc/ssl/certs/ca-bundle.crt)"
+	nixos_cert="/${nixos_cert}"
+	# busybox picks its applet from the file name.
+	cp /bedrock/libexec/busybox "${target_dir}/env"
+	nixos_env="/env"
+	# No build users exist until the first activation creates them, and a chroot
+	# cannot create user namespaces, so this first build cannot be sandboxed.
+	nixos_nix_config="build-users-group =
+sandbox = false"
+	nixos_chroot "${nix_bin}/nix-store" --load-db <"${bootstrap_dir}/${name}/.reginfo"
+
+	step "Adding the nixos channel"
+	nixos_chroot "${nix_bin}/nix-channel" --add "${nixos_channels}/nixos-${target_release}" nixos
+	nixos_chroot "${nix_bin}/nix-channel" --update
+
+	step "Installing the configuration"
+	mkdir -p "${target_dir}/etc/nixos"
+	for file in bedrock.nix users.pl configuration.nix; do
+		[ -e "${target_dir}/etc/nixos/${file}" ] || cp "${nixos_files}/${file}" "${target_dir}/etc/nixos/${file}"
+	done
+	state_version="${target_release}"
+	if [ "${state_version}" = "unstable" ]; then
+		state_version="$(nixos_chroot "${nix_bin}/nix-instantiate" --eval -E '(import <nixpkgs/lib>).trivial.release' | tr -d '"')"
+	fi
+	sed -i "s/@stateVersion@/${state_version}/" "${target_dir}/etc/nixos/configuration.nix"
+
+	step "Building NixOS (this downloads a lot)"
+	nixos_chroot "${nix_bin}/nix-env" -p /nix/var/nix/profiles/system -f '<nixpkgs/nixos>' --set -A system
+
+	step "Activating NixOS"
+	touch "${target_dir}/etc/NIXOS"
+	nixos_chroot /nix/var/nix/profiles/system/activate
+	# /root is shared, so the channel list belongs in the running system's /root.
+	if ! grep -q ' nixos$' "${nixos_host_root}/root/.nix-channels" 2>/dev/null; then
+		echo "${nixos_channels}/nixos-${target_release} nixos" >>"${nixos_host_root}/root/.nix-channels"
+	fi
+
+	step "Removing bootstrap files"
+	nixos_chroot /nix/var/nix/profiles/system/sw/bin/nix-store --gc >/dev/null
+	rm -f "${target_dir}/env"
+}
