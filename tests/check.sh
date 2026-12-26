@@ -132,6 +132,8 @@ grep -q '^nixbld1:' "${etc}/passwd" || die "no build users"
 grep '^nixbld1:' "${etc}/passwd" | grep -qv ':30001:' || die "nixbld1 reused a taken uid"
 [ -f "${etc}/profile" ] && ! [ -h "${etc}/profile" ] || die "/etc/profile is not a real file"
 ok "build users added, /etc/profile is a real file"
+in_root "${profile}/sw/bin/test" -d /lib/firmware || die "/lib/firmware does not resolve"
+ok "/lib/firmware resolves to NixOS's firmware"
 
 # Rebuild: add a package and a user, switch, then roll back.  PID 1 is this
 # script, so it is foreign to the stratum and the safe path must be taken.

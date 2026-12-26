@@ -154,13 +154,6 @@ in
       if ${isInit}; then echo ${pkgs.kmod}/bin/modprobe > /proc/sys/kernel/modprobe; fi
     '');
 
-    # NixOS only sets this with its own kernel; hardware.firmware needs it.
-    bedrockFirmware = ''
-      if ${isInit} && [ -e /sys/module/firmware_class/parameters/path ]; then
-        echo -n ${config.hardware.firmware}/lib/firmware > /sys/module/firmware_class/parameters/path
-      fi
-    '';
-
     bedrockPreEtc = ''
       for d in $(cat /var/lib/nixos/bedrock-dirs 2>/dev/null); do
         if [ -L "/etc/$d" ]; then rm "/etc/$d"; fi
@@ -184,20 +177,22 @@ in
     '';
 
     bedrockPaths = lib.stringAfter [ "usrbinenv" "binsh" ] ''
-      mkdir -p /sbin /bin /usr/local/share /usr/share
+      mkdir -p /sbin /bin /lib /usr/local/share /usr/share
       ln -sfn /nix/var/nix/profiles/system/init /sbin/init
       # Bedrock's systemd units call /bin/udevadm.
       ln -sfn /run/current-system/systemd/bin/udevadm /bin/udevadm
       # Let other strata find NixOS's files through Bedrock's usual paths.
       bedrockLink() {
         if [ ! -L "$1" ]; then rmdir "$1" 2>/dev/null || true; fi
-        if [ ! -e "$1" ] || [ -L "$1" ]; then ln -sfn "/nix/var/nix/profiles/system/sw/$2" "$1"; fi
+        if [ ! -e "$1" ] || [ -L "$1" ]; then ln -sfn "/nix/var/nix/profiles/system/$2" "$1"; fi
       }
-      bedrockLink /usr/local/bin bin
+      bedrockLink /usr/local/bin sw/bin
+      # Bedrock merges every stratum's /lib/firmware and points the kernel at it.
+      bedrockLink /lib/firmware bedrock-firmware
       for d in applications icons man pixmaps themes xsessions wayland-sessions; do
-        bedrockLink "/usr/local/share/$d" "share/$d"
+        bedrockLink "/usr/local/share/$d" "sw/share/$d"
       done
-      bedrockLink /usr/share/fonts share/X11/fonts
+      bedrockLink /usr/share/fonts sw/share/X11/fonts
     '';
   };
   fonts.fontDir.enable = lib.mkDefault true;
@@ -223,6 +218,8 @@ in
     grep -qF '${config.system.build.etc}/etc' $out/activate || { echo "bedrock: etc activation not found" >&2; exit 1; }
     sed -i 's|${config.system.build.etc}/etc|${etc}/etc|g' $out/activate
     ln -sfnT ${etc}/etc $out/etc
+
+    ln -s ${config.hardware.firmware}/lib/firmware $out/bedrock-firmware
 
     # NixOS's kmod looks here for modules; they are Bedrock's.
     mkdir -p $out/kernel-modules/lib

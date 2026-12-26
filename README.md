@@ -64,6 +64,9 @@ group stay in `/etc/passwd`, `/etc/group` and `/etc/shadow`.
 - **Kernel, initrd and boot loader are Bedrock's.** `boot.kernel*`,
   `boot.initrd.*`, `boot.loader.*` and `boot.extraModulePackages` do nothing.
   There are no NixOS entries in your boot menu; roll back with `nixos-rebuild`.
+- `hardware.firmware` and `hardware.enableRedistributableFirmware` add to the
+  firmware Bedrock merges from all strata, instead of replacing it. Reboot after
+  changing them.
 - **Shared files are never written.** Options that would change them are
   silently ignored: `fileSystems`, `swapDevices` (fstab), `networking.hosts`,
   `networking.hostName` (`/etc/hostname`), `time.timeZone`, `environment.etc`
