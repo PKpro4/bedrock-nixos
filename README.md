@@ -92,9 +92,9 @@ group stay in `/etc/passwd`, `/etc/group` and `/etc/shadow`.
   the profile, so `nixos-rebuild test` does not change them.
 - Setuid programs (`/run/wrappers`) exist only while NixOS is init. NixOS's `su`,
   `mount` and the like do not work from another init; use another stratum's.
-- The first build, during `brl fetch`, is not sandboxed: a chroot cannot
-  sandbox a build before the `nixbld` users exist. Later builds are sandboxed,
-  with `sandbox-fallback` on.
+- **Builds are not sandboxed.** Nix's sandbox fails inside a stratum that is not
+  init (`cannot pivot old root directory`). If you always boot NixOS as init, you
+  can try `nix.settings.sandbox = true;`.
 - Under another init, `/run/current-system` appears only after the next rebuild
   or when the nix-daemon unit starts, and `/run/opengl-driver` never does, so
   NixOS graphical programs have no GPU drivers there.

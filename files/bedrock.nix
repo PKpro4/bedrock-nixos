@@ -140,9 +140,9 @@ in
   # shell is not in /etc/shells.
   environment.shells = map (s: "/bedrock/cross/bin/${s}") [ "sh" "bash" "zsh" "fish" ];
 
-  # A stratum that is not init runs builds from a chroot, where parts of the
-  # sandbox may be unavailable.
-  nix.settings.sandbox-fallback = lib.mkDefault true;
+  # A stratum that is not init is a chroot below a shared mount, where the
+  # sandbox's pivot_root fails, and sandbox-fallback does not cover that error.
+  nix.settings.sandbox = lib.mkDefault false;
 
   boot.kernel.enable = lib.mkForce false;
   boot.initrd.enable = lib.mkForce false;

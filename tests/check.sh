@@ -9,7 +9,7 @@
 if [ "${1:-}" != --inside ]; then
 	[ -n "${1:-}" ] || { echo "usage: $0 WORKDIR" >&2; exit 1; }
 	mkdir -p "$1"
-	exec unshare --map-root-user --map-auto --mount --pid --fork --mount-proc --propagation private \
+	exec unshare --map-root-user --map-auto --mount --pid --fork --mount-proc --propagation shared \
 		/bedrock/libexec/busybox sh "$0" --inside "$(realpath "$1")" "$(realpath "$(dirname "$0")/..")"
 fi
 work="$2"
